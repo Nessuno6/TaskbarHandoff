@@ -14,13 +14,35 @@
 
         <activity
             android:name=".MainActivity"
+            android:exported="true" />
+
+        <!-- Default launcher alias (normal blue icon in App Drawer + corner badge) -->
+        <activity-alias
+            android:name=".LauncherNormal"
+            android:enabled="true"
             android:exported="true"
-            android:icon="@drawable/ic_handoff_launcher">
+            android:icon="@drawable/ic_handoff_launcher"
+            android:label="Taskbar Handoff"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <!-- Transparent launcher alias (removes the blue corner attribution badge on pinned shortcuts) -->
+        <activity-alias
+            android:name=".LauncherNoBadge"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_handoff_badge_transparent"
+            android:label="Taskbar Handoff"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".HandoffTrampolineActivity"

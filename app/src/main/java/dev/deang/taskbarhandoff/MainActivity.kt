@@ -257,6 +257,24 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    var hideAppBadge by androidx.compose.runtime.remember {
+                        mutableStateOf(TaskbarShortcut.isAppBadgeHidden(this@MainActivity))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Hide Corner App Badge", fontWeight = FontWeight.Medium)
+                            Text("Removes the blue icon in the bottom-right corner (re-pin once if cached)", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = hideAppBadge, onCheckedChange = {
+                            hideAppBadge = it
+                            TaskbarShortcut.setAppBadgeHidden(this@MainActivity, it)
+                        })
+                    }
+
                     var samsungEnabled by androidx.compose.runtime.remember {
                         mutableStateOf(SamsungContinuityWatcher.isEnabled(this@MainActivity))
                     }

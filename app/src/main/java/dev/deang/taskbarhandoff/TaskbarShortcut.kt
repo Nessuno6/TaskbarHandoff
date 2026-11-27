@@ -1,7 +1,9 @@
 package dev.deang.taskbarhandoff
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
@@ -22,7 +24,41 @@ object TaskbarShortcut {
     const val SHORTCUT_ID = "handoff_slot"
     private const val PREFS = "taskbar_handoff_prefs"
     private const val KEY_BADGE_STYLE = "badge_style"
+    private const val KEY_HIDE_APP_BADGE = "hide_app_badge"
     private var testCycle = 0
+
+    fun isAppBadgeHidden(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_HIDE_APP_BADGE, false)
+
+    fun setAppBadgeHidden(context: Context, hidden: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HIDE_APP_BADGE, hidden)
+            .apply()
+        val pm = context.packageManager
+        val normal = ComponentName(context.packageName, "${context.packageName}.LauncherNormal")
+        val noBadge = ComponentName(context.packageName, "${context.packageName}.LauncherNoBadge")
+        val enable = if (hidden) noBadge else normal
+        val disable = if (hidden) normal else noBadge
+        pm.setComponentEnabledSetting(
+            enable,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        pm.setComponentEnabledSetting(
+            disable,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        update(context, HandoffState.state.value.activeTask)
+    }
+
+    private fun activeLauncherComponent(context: Context): ComponentName =
+        ComponentName(
+            context.packageName,
+            if (isAppBadgeHidden(context)) "${context.packageName}.LauncherNoBadge" else "${context.packageName}.LauncherNormal",
+        )
 
     enum class BadgeStyle(val title: String) {
         NONE("None"),
@@ -87,6 +123,7 @@ object TaskbarShortcut {
         )
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return label
         val info = ShortcutInfo.Builder(context, SHORTCUT_ID)
+            .setActivity(activeLauncherComponent(context))
             .setShortLabel(label)
             .setLongLabel("$label (Handoff test)")
             .setIcon(Icon.createWithAdaptiveBitmap(bmp))
@@ -122,6 +159,7 @@ object TaskbarShortcut {
             )
         }
         return ShortcutInfo.Builder(context, SHORTCUT_ID)
+            .setActivity(activeLauncherComponent(context))
             .setShortLabel(label)
             .setLongLabel(longLabel)
             .setIcon(Icon.createWithAdaptiveBitmap(bmp))
