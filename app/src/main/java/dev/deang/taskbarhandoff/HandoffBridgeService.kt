@@ -256,7 +256,9 @@ class HandoffBridgeService : Service() {
                 val res = parts.getOrNull(3)?.toIntOrNull() ?: -1
                 val msg = if (res == 0) "Handoff succeeded!" else "Handoff result code=$res"
                 HandoffState.update { it.copy(lastResult = msg) }
-                main.post { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+                if (res != 0) {
+                    main.post { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+                }
             }
             line.startsWith("ERR ") -> {
                 val msg = line.removePrefix("ERR ")

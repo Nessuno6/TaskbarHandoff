@@ -18,7 +18,6 @@ class HandoffTrampolineActivity : Activity() {
         val active = state.activeTask
         android.util.Log.i("TaskbarHandoff", "Trampoline tap: running=${state.running}, active=${active?.label}/${active?.packageName}/${active?.source}")
         if (state.running && active != null) {
-            Toast.makeText(this, "Handing off ${active.label}…", Toast.LENGTH_SHORT).show()
             if (active.source == TaskSource.SAMSUNG) {
                 HandoffBridgeService.launchSamsungHandoff(this, active)
             } else {
