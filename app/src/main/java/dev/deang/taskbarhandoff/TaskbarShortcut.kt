@@ -210,24 +210,23 @@ object TaskbarShortcut {
                 canvas.drawCircle(cx, cy, 13f, paint)
             }
             BadgeStyle.PHONE -> {
-                // Sleek Continuity-style phone badge in top-right (avoids One UI's bottom-right corner badge)
+                // Windows 11 Resume style: vibrant blue circle + crisp white smartphone in top-right
                 val cx = size * 0.70f
                 val cy = size * 0.29f
-                paint.color = Color.WHITE
+                val winBlue = Color.parseColor("#0078D4")
+                paint.color = winBlue
                 canvas.drawCircle(cx, cy, 28f, paint)
-                paint.color = Color.parseColor("#202124")
-                canvas.drawCircle(cx, cy, 24f, paint)
-                // Phone body outline
+                // White smartphone body
                 paint.color = Color.WHITE
-                val body = RectF(cx - 8.5f, cy - 13.5f, cx + 8.5f, cy + 13.5f)
-                canvas.drawRoundRect(body, 3.2f, 3.2f, paint)
-                // Screen cutout
-                paint.color = Color.parseColor("#202124")
-                val screen = RectF(cx - 6f, cy - 9.5f, cx + 6f, cy + 8.5f)
+                val body = RectF(cx - 9f, cy - 14.5f, cx + 9f, cy + 14.5f)
+                canvas.drawRoundRect(body, 3.6f, 3.6f, paint)
+                // Blue screen cutout
+                paint.color = winBlue
+                val screen = RectF(cx - 6f, cy - 10.5f, cx + 6f, cy + 8.5f)
                 canvas.drawRoundRect(screen, 1.4f, 1.4f, paint)
-                // Bottom home indicator dot
-                paint.color = Color.WHITE
-                canvas.drawCircle(cx, cy + 11f, 1.3f, paint)
+                // Blue chin pill inside white bottom bezel
+                val chin = RectF(cx - 2.6f, cy + 10.6f, cx + 2.6f, cy + 12.2f)
+                canvas.drawRoundRect(chin, 0.8f, 0.8f, paint)
             }
         }
         return bmp
