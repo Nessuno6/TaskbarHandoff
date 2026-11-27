@@ -11,8 +11,8 @@ android {
         applicationId = "dev.deang.taskbarhandoff"
         minSdk = 37
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.7"
     }
 
     buildTypes {

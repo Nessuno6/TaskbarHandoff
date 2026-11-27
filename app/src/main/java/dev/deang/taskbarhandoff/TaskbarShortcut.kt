@@ -153,7 +153,7 @@ object TaskbarShortcut {
                 remoteIcon = null,
                 fullBleed = false,
                 label = "Handoff",
-                fallbackBg = Color.parseColor("#455A64"),
+                fallbackBg = Color.parseColor("#252A34"),
                 fallbackLetter = "H",
                 badgeStyle = BadgeStyle.NONE,
             )
@@ -189,6 +189,8 @@ object TaskbarShortcut {
             val pad = if (fullBleed) 0 else (size * 0.20f).toInt()
             val dst = Rect(pad, pad, size - pad, size - pad)
             canvas.drawBitmap(remoteIcon, null, dst, paint)
+        } else if (label == "Handoff") {
+            drawIdleDevicesIcon(canvas, size.toFloat(), fallbackBg)
         } else {
             paint.color = Color.WHITE
             paint.textSize = 78f
@@ -230,6 +232,52 @@ object TaskbarShortcut {
             }
         }
         return bmp
+    }
+
+    /** Draws a sleek big-tablet + small-phone Continuity glyph inside the adaptive safe zone. */
+    private fun drawIdleDevicesIcon(canvas: Canvas, size: Float, bgColor: Int) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 6.5f
+            color = Color.WHITE
+        }
+
+        // Big device (tablet / large screen) slightly upper-right
+        val bigRect = RectF(size * 0.36f, size * 0.27f, size * 0.76f, size * 0.65f)
+        fill.color = Color.argb(36, 255, 255, 255)
+        canvas.drawRoundRect(bigRect, 10f, 10f, fill)
+        canvas.drawRoundRect(bigRect, 10f, 10f, stroke)
+
+        // Small device (phone) overlapping lower-left with clean cutout gap
+        val smallOuter = RectF(size * 0.22f, size * 0.42f, size * 0.49f, size * 0.74f)
+        fill.color = bgColor
+        canvas.drawRoundRect(
+            RectF(smallOuter.left - 5f, smallOuter.top - 5f, smallOuter.right + 5f, smallOuter.bottom + 5f),
+            12f, 12f, fill,
+        )
+        fill.color = Color.WHITE
+        canvas.drawRoundRect(smallOuter, 9f, 9f, fill)
+
+        // Phone screen cutout
+        fill.color = bgColor
+        val screen = RectF(
+            smallOuter.left + 5.5f,
+            smallOuter.top + 8f,
+            smallOuter.right - 5.5f,
+            smallOuter.bottom - 11f,
+        )
+        canvas.drawRoundRect(screen, 3f, 3f, fill)
+
+        // Phone home pill
+        fill.color = bgColor
+        val pill = RectF(
+            smallOuter.centerX() - 6f,
+            smallOuter.bottom - 6.8f,
+            smallOuter.centerX() + 6f,
+            smallOuter.bottom - 4.2f,
+        )
+        canvas.drawRoundRect(pill, 1.5f, 1.5f, fill)
     }
 
     private fun loadLocalAppIcon(context: Context, packageName: String): Bitmap? {

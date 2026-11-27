@@ -1,13 +1,32 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp"
-    android:height="48dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Windows 11 / Continuity blue background -->
     <path
-        android:fillColor="#1A73E8"
-        android:pathData="M0,0h48v48h-48z" />
+        android:fillColor="#0078D4"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Big device (tablet) upper-right -->
+    <path
+        android:fillColor="#26FFFFFF"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:pathData="M43,29 h34 a5,5 0 0,1 5,5 v31 a5,5 0 0,1 -5,5 h-34 a5,5 0 0,1 -5,-5 v-31 a5,5 0 0,1 5,-5 z" />
+    <!-- Cutout gap behind small phone -->
+    <path
+        android:fillColor="#0078D4"
+        android:pathData="M24,42 h27 a6,6 0 0,1 6,6 v30 a6,6 0 0,1 -6,6 h-27 a6,6 0 0,1 -6,-6 v-30 a6,6 0 0,1 6,-6 z" />
+    <!-- Small device (phone) lower-left -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M14,16h12v18h-12zM16,18v14h8v-14zM28,22h8v12h-8zM30,24v8h4v-8zM23,12l5,4l-5,4v-3h-5v-2h5z" />
+        android:pathData="M26,45 h23 a4.5,4.5 0 0,1 4.5,4.5 v26 a4.5,4.5 0 0,1 -4.5,4.5 h-23 a4.5,4.5 0 0,1 -4.5,-4.5 v-26 a4.5,4.5 0 0,1 4.5,-4.5 z" />
+    <!-- Phone screen cutout -->
+    <path
+        android:fillColor="#0078D4"
+        android:pathData="M25.5,50 h24 v23 h-24 z" />
+    <!-- Phone home pill -->
+    <path
+        android:fillColor="#0078D4"
+        android:pathData="M34,75.8 h7 a1.2,1.2 0 0,1 0,2.4 h-7 a1.2,1.2 0 0,1 0,-2.4 z" />
 </vector>
