@@ -7,14 +7,15 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_handoff_badge_transparent"
+        android:icon="@drawable/ic_handoff_launcher"
         android:label="Taskbar Handoff"
         android:supportsRtl="true"
         android:theme="@style/Theme.TaskbarHandoff">
 
         <activity
             android:name=".MainActivity"
-            android:exported="true" />
+            android:exported="true"
+            android:icon="@drawable/ic_handoff_launcher" />
 
         <!-- Default launcher alias (normal blue icon in App Drawer + corner badge) -->
         <activity-alias
