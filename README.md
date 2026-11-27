@@ -34,3 +34,14 @@ One UI Home's Taskbar currently only surfaces Samsung Continuity (*Continue apps
 ```bash
 ./gradlew :app:assembleDebug
 ```
+
+## License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details. You are free to use, modify, and redistribute it.
+
+### Third-party notices
+
+- **One UI Icons** ([thatjoshguy67/oneui-icons](https://github.com/thatjoshguy67/oneui-icons)) — MIT License
+- **Shizuku API** ([RikkaApps/Shizuku-API](https://github.com/RikkaApps/Shizuku-API)) — MIT License
+- **Haze** ([chrisbanes/haze](https://github.com/chrisbanes/haze)) — Apache License 2.0
+
