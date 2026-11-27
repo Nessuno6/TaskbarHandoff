@@ -210,9 +210,9 @@ object TaskbarShortcut {
                 canvas.drawCircle(cx, cy, 13f, paint)
             }
             BadgeStyle.PHONE -> {
-                // Sleek Continuity-style phone badge in bottom-right inside adaptive safe zone
-                val cx = size * 0.69f
-                val cy = size * 0.69f
+                // Sleek Continuity-style phone badge in top-right (avoids One UI's bottom-right corner badge)
+                val cx = size * 0.70f
+                val cy = size * 0.29f
                 paint.color = Color.WHITE
                 canvas.drawCircle(cx, cy, 28f, paint)
                 paint.color = Color.parseColor("#202124")

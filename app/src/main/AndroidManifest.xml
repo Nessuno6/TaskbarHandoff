@@ -30,12 +30,12 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Transparent launcher alias (removes the blue corner attribution badge on pinned shortcuts) -->
+        <!-- Phone Continuity launcher alias (turns One UI's bottom-right corner badge into a sleek smartphone icon) -->
         <activity-alias
             android:name=".LauncherNoBadge"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_handoff_badge_transparent"
+            android:icon="@drawable/ic_handoff_badge_phone"
             android:label="Taskbar Handoff"
             android:targetActivity=".MainActivity">
             <intent-filter>

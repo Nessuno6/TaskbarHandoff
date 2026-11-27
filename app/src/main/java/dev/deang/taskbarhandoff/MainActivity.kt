@@ -266,8 +266,8 @@ class MainActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Hide Corner App Badge", fontWeight = FontWeight.Medium)
-                            Text("Removes the blue icon in the bottom-right corner (re-pin once if cached)", style = MaterialTheme.typography.bodySmall)
+                            Text("Phone Icon in Corner Badge", fontWeight = FontWeight.Medium)
+                            Text("Replaces the blue badge with a sleek smartphone icon (re-pin once)", style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = hideAppBadge, onCheckedChange = {
                             hideAppBadge = it
