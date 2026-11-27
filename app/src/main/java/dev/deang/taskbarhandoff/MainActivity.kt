@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
     private var receivedBanner by mutableStateOf<String?>(null)
     private var shizukuAvailable by mutableStateOf(false)
     private var shizukuGranted by mutableStateOf(false)
+    private var availableUpdate by mutableStateOf<ReleaseInfo?>(null)
+    private var updateStatus by mutableStateOf<String?>(null)
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == REQ_SHIZUKU) {
@@ -76,6 +78,9 @@ class MainActivity : ComponentActivity() {
         refreshShizukuState()
         applyIncomingHandoff(intent)
         applyHandoffFlag(handoffAdvertise)
+        AppUpdater.checkForUpdate(this) { release, _ ->
+            runOnUiThread { availableUpdate = release }
+        }
 
         setContent {
             MaterialTheme {
@@ -153,7 +158,36 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(16.dp))
-            Text("Taskbar Handoff", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Taskbar Handoff", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("v${AppUpdater.currentVersion(this@MainActivity)}", style = MaterialTheme.typography.bodySmall)
+            }
+
+            availableUpdate?.let { rel ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Update available: ${rel.tag}", fontWeight = FontWeight.SemiBold)
+                            updateStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                        Button(onClick = {
+                            AppUpdater.downloadAndInstall(this@MainActivity, rel) { msg ->
+                                runOnUiThread { updateStatus = msg }
+                            }
+                        }) {
+                            Text("Install")
+                        }
+                    }
+                }
+            }
 
             receivedBanner?.let { banner ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFD7F8E3))) {
@@ -223,11 +257,47 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    OutlinedButton(onClick = {
-                        val next = TaskbarShortcut.testCycleIcon(this@MainActivity)
-                        Toast.makeText(this@MainActivity, "Updated Taskbar icon → $next", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Text("Test Icon Swap")
+                    var samsungEnabled by androidx.compose.runtime.remember {
+                        mutableStateOf(SamsungContinuityWatcher.isEnabled(this@MainActivity))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Samsung Continue Apps", fontWeight = FontWeight.Medium)
+                            Text("Intercept Samsung Notes / Internet via HandoffProvider", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = samsungEnabled, onCheckedChange = {
+                            samsungEnabled = it
+                            SamsungContinuityWatcher.setEnabled(this@MainActivity, it)
+                        })
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val next = TaskbarShortcut.testCycleIcon(this@MainActivity)
+                            Toast.makeText(this@MainActivity, "Updated Taskbar icon → $next", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Text("Test Icon Swap")
+                        }
+                        OutlinedButton(onClick = {
+                            updateStatus = "Checking GitHub…"
+                            AppUpdater.checkForUpdate(this@MainActivity) { rel, err ->
+                                runOnUiThread {
+                                    availableUpdate = rel
+                                    updateStatus = when {
+                                        rel != null -> "Found ${rel.tag}"
+                                        err != null -> err
+                                        else -> "Up to date (v${AppUpdater.currentVersion(this@MainActivity)})"
+                                    }
+                                    Toast.makeText(this@MainActivity, updateStatus, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }) {
+                            Text("Check Updates")
+                        }
                     }
 
                     if (bridge.tasks.isNotEmpty()) {
@@ -258,14 +328,18 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 Button(onClick = {
-                                    if (task.packageName == packageName) finishAndRemoveTask()
-                                    HandoffBridgeService.requestHandoff(
-                                        this@MainActivity,
-                                        task.associationId,
-                                        task.taskId,
-                                        packageName = task.packageName,
-                                        delayMs = 600L,
-                                    )
+                                    if (task.source == TaskSource.SAMSUNG) {
+                                        HandoffBridgeService.launchSamsungHandoff(this@MainActivity, task)
+                                    } else {
+                                        if (task.packageName == packageName) finishAndRemoveTask()
+                                        HandoffBridgeService.requestHandoff(
+                                            this@MainActivity,
+                                            task.associationId,
+                                            task.taskId,
+                                            packageName = task.packageName,
+                                            delayMs = 600L,
+                                        )
+                                    }
                                 }) {
                                     Text("Open")
                                 }

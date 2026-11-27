@@ -37,6 +37,9 @@ class HandoffBridgeService : Service() {
 
     @Volatile private var lastShortcutKey: String? = null
     @Volatile private var lastNonEmptyMs: Long = 0L
+    @Volatile private var androidTasks: List<RemoteTaskInfo> = emptyList()
+    @Volatile private var samsungTask: RemoteTaskInfo? = null
+    private var samsungWatcher: SamsungContinuityWatcher? = null
 
     private val shizukuCallback = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -90,6 +93,18 @@ class HandoffBridgeService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_SAMSUNG_LAUNCH -> {
+                val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
+                val cls = intent.getStringExtra(EXTRA_CLASS_NAME).orEmpty()
+                val hasByte = intent.getBooleanExtra(EXTRA_HAS_BYTE, false)
+                val byteVal = if (hasByte) intent.getIntExtra(EXTRA_BYTE_VAL, 0) else null
+                if (pkg.isNotBlank() && cls.isNotBlank()) {
+                    dispatchSamsungLaunch(pkg, cls, byteVal)
+                    samsungTask = null
+                    publishCombinedTasks()
+                }
+                return START_STICKY
+            }
             ACTION_HANDOFF -> {
                 val assocId = intent.getIntExtra(EXTRA_ASSOC_ID, -1)
                 val taskId = intent.getIntExtra(EXTRA_TASK_ID, -1)
@@ -117,6 +132,17 @@ class HandoffBridgeService : Service() {
     }
 
     private fun startBackend() {
+        if (samsungWatcher == null) {
+            samsungWatcher = SamsungContinuityWatcher(
+                context = this,
+                onTaskChanged = { task ->
+                    samsungTask = task
+                    publishCombinedTasks()
+                },
+            )
+        }
+        samsungWatcher?.start()
+
         val shizukuReady = runCatching {
             Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
@@ -125,6 +151,26 @@ class HandoffBridgeService : Service() {
             startShizuku()
         } else {
             startRootDaemon()
+        }
+    }
+
+    private fun publishCombinedTasks() {
+        val combined = buildList {
+            addAll(androidTasks)
+            samsungTask?.let { add(it) }
+        }
+        HandoffState.update {
+            it.copy(
+                running = true,
+                status = "Connected via $backendLabel (${combined.size} remote task${if (combined.size == 1) "" else "s"})",
+                tasks = combined,
+            )
+        }
+        val active = HandoffState.state.value.activeTask
+        val key = active?.let { "${it.source}|${it.packageName}|${it.label}|${it.handoffEnabled}" } ?: "NONE"
+        if (key != lastShortcutKey) {
+            lastShortcutKey = key
+            main.post { TaskbarShortcut.update(this, active) }
         }
     }
 
@@ -202,19 +248,8 @@ class HandoffBridgeService : Service() {
                 if (list.isNotEmpty()) {
                     lastNonEmptyMs = now
                 }
-                HandoffState.update {
-                    it.copy(
-                        running = true,
-                        status = "Connected via $backendLabel (${list.size} remote task${if (list.size == 1) "" else "s"})",
-                        tasks = list,
-                    )
-                }
-                val active = HandoffState.state.value.activeTask
-                val key = active?.let { "${it.packageName}|${it.label}|${it.handoffEnabled}" } ?: "NONE"
-                if (key != lastShortcutKey) {
-                    lastShortcutKey = key
-                    main.post { TaskbarShortcut.update(this, active) }
-                }
+                androidTasks = list
+                publishCombinedTasks()
             }
             line.startsWith("RESULT ") -> {
                 val parts = line.split(" ")
@@ -252,7 +287,43 @@ class HandoffBridgeService : Service() {
         }
     }.getOrDefault(emptyList())
 
+    private fun dispatchSamsungLaunch(pkg: String, cls: String, byteVal: Int?) {
+        val sb = shizukuBinder
+        if (sb != null && sb.isBinderAlive) {
+            Thread {
+                val data = Parcel.obtain()
+                val reply = Parcel.obtain()
+                try {
+                    data.writeInterfaceToken(ShizukuHandoffService.DESCRIPTOR)
+                    data.writeString(pkg)
+                    data.writeString(cls)
+                    data.writeInt(if (byteVal != null) 1 else 0)
+                    if (byteVal != null) data.writeInt(byteVal)
+                    sb.transact(ShizukuHandoffService.TX_SAMSUNG_LAUNCH, data, reply, 0)
+                    reply.readException()
+                } catch (t: Throwable) {
+                    handleLine("ERR Samsung launch failed: ${t.message}")
+                } finally {
+                    data.recycle()
+                    reply.recycle()
+                }
+            }.start()
+            return
+        }
+        Thread {
+            val extra = if (byteVal != null) " --ei handoffByteData $byteVal" else ""
+            val cmd = "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n '$pkg/$cls' -f 0x10200000 --ez handoff true$extra"
+            val ok = runCatching {
+                val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                p.waitFor() == 0 && !out.contains("Error:")
+            }.getOrDefault(false)
+            handleLine(if (ok) "RESULT -1 -1 0" else "ERR Samsung handoff launch failed")
+        }.start()
+    }
+
     private fun dispatchHandoff(assocId: Int, taskId: Int, pkg: String) {
+        android.util.Log.i("TaskbarHandoff", "dispatchHandoff: assoc=$assocId task=$taskId pkg=$pkg shizuku=${shizukuBinder != null} writer=${writer != null}")
         val sb = shizukuBinder
         if (sb != null && sb.isBinderAlive) {
             Thread {
@@ -292,6 +363,10 @@ class HandoffBridgeService : Service() {
     }
 
     private fun stopBackend() {
+        samsungWatcher?.stop()
+        samsungTask = null
+        androidTasks = emptyList()
+
         val sb = shizukuBinder
         if (sb != null && sb.isBinderAlive) {
             runCatching {
@@ -326,9 +401,13 @@ class HandoffBridgeService : Service() {
     companion object {
         private const val ACTION_STOP = "dev.deang.taskbarhandoff.STOP"
         private const val ACTION_HANDOFF = "dev.deang.taskbarhandoff.HANDOFF"
+        private const val ACTION_SAMSUNG_LAUNCH = "dev.deang.taskbarhandoff.SAMSUNG_LAUNCH"
         private const val EXTRA_ASSOC_ID = "assoc_id"
         private const val EXTRA_TASK_ID = "task_id"
         private const val EXTRA_PACKAGE_NAME = "package_name"
+        private const val EXTRA_CLASS_NAME = "class_name"
+        private const val EXTRA_HAS_BYTE = "has_byte"
+        private const val EXTRA_BYTE_VAL = "byte_val"
         private const val EXTRA_DELAY_MS = "delay_ms"
 
         fun start(context: Context) {
@@ -337,6 +416,18 @@ class HandoffBridgeService : Service() {
 
         fun stop(context: Context) {
             context.startService(Intent(context, HandoffBridgeService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun launchSamsungHandoff(context: Context, task: RemoteTaskInfo) {
+            val cls = task.samsungClassName ?: return
+            context.startService(
+                Intent(context, HandoffBridgeService::class.java)
+                    .setAction(ACTION_SAMSUNG_LAUNCH)
+                    .putExtra(EXTRA_PACKAGE_NAME, task.packageName)
+                    .putExtra(EXTRA_CLASS_NAME, cls)
+                    .putExtra(EXTRA_HAS_BYTE, task.samsungHandoffByte != null)
+                    .putExtra(EXTRA_BYTE_VAL, task.samsungHandoffByte?.toInt() ?: 0)
+            )
         }
 
         fun requestHandoff(

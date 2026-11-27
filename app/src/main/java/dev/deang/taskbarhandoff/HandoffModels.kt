@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class TaskSource {
+    ANDROID_HANDOFF,
+    SAMSUNG,
+}
+
 data class RemoteTaskInfo(
     val associationId: Int,
     val taskId: Int,
@@ -17,6 +22,9 @@ data class RemoteTaskInfo(
     val foreground: Boolean,
     val lastUsedMs: Long,
     val iconBase64: String?,
+    val source: TaskSource = TaskSource.ANDROID_HANDOFF,
+    val samsungClassName: String? = null,
+    val samsungHandoffByte: Byte? = null,
 ) {
     val iconBitmap: Bitmap? by lazy {
         iconBase64?.takeIf { it.isNotEmpty() }?.let { b64 ->

@@ -7,6 +7,8 @@ One UI Home's Taskbar currently only surfaces Samsung Continuity (*Continue apps
 ## Features
 
 - **Shizuku or Root (no root required!)**: Uses Shizuku (`UserService` running as UID 2000 `com.android.shell`, which holds `READ_REMOTE_TASKS`, `REQUEST_TASK_HANDOFF`, and `REMOVE_TASKS` on stock Android 17) with automatic fallback to Root (`su`).
+- **Samsung Continue Apps interception**: Optionally intercepts Samsung Continuity (*Continue apps on other devices*, e.g. Samsung Notes & Samsung Internet) via `content://com.samsung.android.mcfds.HandoffProvider` (`getVisualCueInfo`) into the same unified Taskbar slot.
+- **GitHub Releases auto-updater**: Automatically checks `Nessuno6/TaskbarHandoff` releases on launch (plus a manual **Check Updates** button) and downloads/installs newer APKs in-app.
 - **No persistent notification**: Runs cleanly without an ongoing foreground notification.
 - **Full-bleed app icon + customizable badge**: Automatically renders the remote app's real icon in the One UI Taskbar with selectable badge styles (**None**, **Phone badge**, or **Green dot**) and a transparent app-attribution icon so the default shortcut corner badge disappears.
 - **Foreground-only**: Reverts to idle as soon as you leave or close the app on your phone.

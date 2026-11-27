@@ -40,6 +40,26 @@ class ShizukuHandoffService : Binder() {
                 reply?.writeNoException()
                 return true
             }
+            TX_SAMSUNG_CUE -> {
+                data.enforceInterface(DESCRIPTOR)
+                val out = TaskContinuityClient.querySamsungCueViaShell()
+                reply?.writeNoException()
+                reply?.writeString(out)
+                return true
+            }
+            TX_SAMSUNG_LAUNCH -> {
+                data.enforceInterface(DESCRIPTOR)
+                val pkg = data.readString().orEmpty()
+                val cls = data.readString().orEmpty()
+                val hasByte = data.readInt() != 0
+                val byteVal = if (hasByte) data.readInt() else null
+                worker.execute {
+                    val ok = TaskContinuityClient.launchSamsungHandoffViaShell(pkg, cls, byteVal)
+                    emitLine(if (ok) "RESULT -1 -1 0" else "ERR Samsung handoff launch failed")
+                }
+                reply?.writeNoException()
+                return true
+            }
             TX_STOP, SHIZUKU_DESTROY_TX -> {
                 if (code == TX_STOP) data.enforceInterface(DESCRIPTOR)
                 worker.execute {
@@ -78,6 +98,8 @@ class ShizukuHandoffService : Binder() {
         const val TX_START = FIRST_CALL_TRANSACTION
         const val TX_HANDOFF = FIRST_CALL_TRANSACTION + 1
         const val TX_STOP = FIRST_CALL_TRANSACTION + 2
+        const val TX_SAMSUNG_CUE = FIRST_CALL_TRANSACTION + 3
+        const val TX_SAMSUNG_LAUNCH = FIRST_CALL_TRANSACTION + 4
         const val CB_ON_LINE = FIRST_CALL_TRANSACTION
         private const val SHIZUKU_DESTROY_TX = 16777114
     }

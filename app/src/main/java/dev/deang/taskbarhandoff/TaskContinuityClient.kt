@@ -223,5 +223,35 @@ class TaskContinuityClient(private val emit: (String) -> Unit) {
         private const val PKG = "android.companion.datatransfer.continuity"
         private const val LISTENER_DESC = "$PKG.IRemoteTaskListener"
         private const val CALLBACK_DESC = "$PKG.IHandoffRequestCallback"
+
+        /** Queries Samsung's HandoffProvider from the privileged shell/root process. */
+        fun querySamsungCueViaShell(): String? = runCatching {
+            val p = ProcessBuilder(
+                "content", "call",
+                "--uri", "content://com.samsung.android.mcfds.HandoffProvider",
+                "--method", "getVisualCueInfo",
+            ).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            out.takeIf { it.contains("packageName=") }
+        }.getOrNull()
+
+        /** Launches a Samsung Continuity Handoff activity (e.g. non-exported HandoffActivity) via shell/root. */
+        fun launchSamsungHandoffViaShell(pkg: String, cls: String, handoffByte: Int?): Boolean = runCatching {
+            val args = mutableListOf(
+                "am", "start",
+                "-a", "android.intent.action.MAIN",
+                "-c", "android.intent.category.LAUNCHER",
+                "-n", "$pkg/$cls",
+                "-f", "0x10200000",
+                "--ez", "handoff", "true",
+            )
+            if (handoffByte != null) {
+                args.addAll(listOf("--ei", "handoffByteData", handoffByte.toString()))
+            }
+            val p = ProcessBuilder(args).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor() == 0 && !out.contains("Error:")
+        }.getOrDefault(false)
     }
 }
