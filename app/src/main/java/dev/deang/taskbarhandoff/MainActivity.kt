@@ -9,47 +9,71 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.widget.Toast
-import rikka.shizuku.Shizuku
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.deang.taskbarhandoff.oneui.OneUi
+import dev.deang.taskbarhandoff.oneui.OneUiBottomEdgeVeil
+import dev.deang.taskbarhandoff.oneui.OneUiCapsuleButton
+import dev.deang.taskbarhandoff.oneui.OneUiCardGroup
+import dev.deang.taskbarhandoff.oneui.OneUiChip
+import dev.deang.taskbarhandoff.oneui.OneUiDimens
+import dev.deang.taskbarhandoff.oneui.OneUiFloatingTabPill
+import dev.deang.taskbarhandoff.oneui.OneUiListRow
+import dev.deang.taskbarhandoff.oneui.OneUiSectionLabel
+import dev.deang.taskbarhandoff.oneui.OneUiShapes
+import dev.deang.taskbarhandoff.oneui.OneUiSwitch
+import dev.deang.taskbarhandoff.oneui.OneUiTheme
+import dev.deang.taskbarhandoff.oneui.OneUiTopEdgeVeil
+import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
     private var handoffAdvertise by mutableStateOf(true)
@@ -61,6 +85,7 @@ class MainActivity : ComponentActivity() {
     private var shizukuGranted by mutableStateOf(false)
     private var availableUpdate by mutableStateOf<ReleaseInfo?>(null)
     private var updateStatus by mutableStateOf<String?>(null)
+    private var selectedTab by mutableIntStateOf(0)
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == REQ_SHIZUKU) {
@@ -73,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         activeInstance = java.lang.ref.WeakReference(this)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         refreshShizukuState()
@@ -83,10 +109,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    MainScreen()
-                }
+            OneUiTheme {
+                MainScreen()
             }
         }
     }
@@ -122,7 +146,8 @@ class MainActivity : ComponentActivity() {
         if (note != null || count >= 0) {
             if (note != null) noteText = note
             if (count >= 0) counter = count
-            receivedBanner = "Received via Handoff${if (!from.isNullOrBlank()) " from $from" else ""}!"
+            receivedBanner = "Received via Handoff${if (!from.isNullOrBlank()) " from $from" else ""}"
+            selectedTab = 1
         }
     }
 
@@ -149,217 +174,352 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun MainScreen() {
+        val c = OneUi.colors
         val bridge by HandoffState.state.collectAsState()
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        val hazeState = remember { HazeState() }
+        val listState = rememberLazyListState()
+
+        BoxWithConstraints(Modifier.fillMaxSize().background(c.background)) {
+            val isTablet = maxWidth >= 600.dp
+            val contentMaxWidth = if (isTablet) 680.dp else maxWidth
+            val heroHeight = (maxHeight * OneUiDimens.HeroFraction).coerceIn(148.dp, 240.dp)
+            val heroPx = with(LocalDensity.current) { heroHeight.toPx() }
+            val collapse by remember {
+                derivedStateOf {
+                    if (listState.firstVisibleItemIndex > 0) 1f
+                    else (listState.firstVisibleItemScrollOffset / (heroPx - 48f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                }
+            }
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val bottomClear = OneUiDimens.BottomNavHeight + OneUiDimens.BottomNavOffset + 28.dp
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().hazeSource(hazeState),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(
+                    start = OneUiDimens.PageMargin,
+                    end = OneUiDimens.PageMargin,
+                    bottom = navBottom + bottomClear,
+                ),
             ) {
-                Text("Taskbar Handoff", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("v${AppUpdater.currentVersion(this@MainActivity)}", style = MaterialTheme.typography.bodySmall)
-            }
-
-            availableUpdate?.let { rel ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                // One UI 9 Collapsible Hero Header
+                item(key = "hero") {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .height(heroHeight),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Update available: ${rel.tag}", fontWeight = FontWeight.SemiBold)
-                            updateStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        }
-                        Button(onClick = {
-                            AppUpdater.downloadAndInstall(this@MainActivity, rel) { msg ->
-                                runOnUiThread { updateStatus = msg }
-                            }
-                        }) {
-                            Text("Install")
+                        Column(
+                            Modifier
+                                .align(Alignment.Center)
+                                .graphicsLayer {
+                                    val s = 1f - 0.35f * collapse
+                                    scaleX = s; scaleY = s
+                                    alpha = (1f - collapse * 1.5f).coerceIn(0f, 1f)
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "Taskbar Handoff",
+                                style = OneUi.type.hero,
+                                color = c.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = if (bridge.running) bridge.status else "v${AppUpdater.currentVersion(this@MainActivity)} · Ready",
+                                style = OneUi.type.heroSubtitle,
+                                color = if (bridge.running) c.accent else c.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
                         }
                     }
                 }
-            }
 
-            receivedBanner?.let { banner ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFD7F8E3))) {
-                    Text(
-                        text = banner,
-                        modifier = Modifier.padding(12.dp),
-                        color = Color(0xFF0A5C2B),
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                // Update banner (only when newer release exists on GitHub)
+                availableUpdate?.let { rel ->
+                    item(key = "update-banner") {
+                        Box(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth().padding(bottom = 12.dp)) {
+                            OneUiCardGroup {
+                                OneUiListRow(
+                                    title = "Update available (${rel.tag})",
+                                    summary = updateStatus ?: "Tap Install to download from GitHub",
+                                    leadingIcon = painterResource(R.drawable.oui_ic_category_connections),
+                                    showDivider = false,
+                                    trailing = {
+                                        OneUiCapsuleButton("Install", primary = true) {
+                                            AppUpdater.downloadAndInstall(this@MainActivity, rel) { msg ->
+                                                runOnUiThread { updateStatus = msg }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
-            }
 
-            // Card 1: One UI Taskbar Handoff Bridge (Shizuku or Root)
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("1. Taskbar Shortcut Bridge (Shizuku / Root)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Status: ${bridge.status}", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Shizuku: " + when {
-                            shizukuGranted -> "Ready (no root needed)"
-                            shizukuAvailable -> "Running — tap Grant Shizuku"
-                            else -> "Not running (will use Root)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    bridge.lastResult?.let {
-                        Text("Last action: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            if (bridge.running) HandoffBridgeService.stop(this@MainActivity)
-                            else HandoffBridgeService.start(this@MainActivity)
-                        }) {
-                            Text(if (bridge.running) "Stop Listener" else "Start Listener")
-                        }
-                        if (shizukuAvailable && !shizukuGranted) {
-                            OutlinedButton(onClick = { Shizuku.requestPermission(REQ_SHIZUKU) }) {
-                                Text("Grant Shizuku")
-                            }
-                        }
-                        OutlinedButton(onClick = { TaskbarShortcut.pin(this@MainActivity) }) {
-                            Text("Pin to Taskbar")
-                        }
-                    }
-                    var badgeStyle by androidx.compose.runtime.remember {
-                        mutableStateOf(TaskbarShortcut.getBadgeStyle(this@MainActivity))
-                    }
-                    Text("Taskbar Badge Style", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TaskbarShortcut.BadgeStyle.entries.forEach { style ->
-                            val selected = badgeStyle == style
-                            if (selected) {
-                                Button(onClick = {
-                                    badgeStyle = style
-                                    TaskbarShortcut.setBadgeStyle(this@MainActivity, style)
-                                }) {
-                                    Text(style.title)
-                                }
-                            } else {
-                                OutlinedButton(onClick = {
-                                    badgeStyle = style
-                                    TaskbarShortcut.setBadgeStyle(this@MainActivity, style)
-                                }) {
-                                    Text(style.title)
-                                }
+                // Incoming Handoff received banner
+                receivedBanner?.let { banner ->
+                    item(key = "received-banner") {
+                        Box(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth().padding(bottom = 12.dp)) {
+                            OneUiCardGroup {
+                                OneUiListRow(
+                                    title = banner,
+                                    value = "Note & counter synced from peer",
+                                    leadingIcon = painterResource(R.drawable.oui_ic_category_connected_devices),
+                                    showDivider = false,
+                                )
                             }
                         }
                     }
+                }
 
-                    var hideAppBadge by androidx.compose.runtime.remember {
-                        mutableStateOf(TaskbarShortcut.isAppBadgeHidden(this@MainActivity))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Phone Icon in Corner Badge", fontWeight = FontWeight.Medium)
-                            Text("Replaces the blue badge with a sleek smartphone icon (re-pin once)", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = hideAppBadge, onCheckedChange = {
-                            hideAppBadge = it
-                            TaskbarShortcut.setAppBadgeHidden(this@MainActivity, it)
-                        })
-                    }
-
-                    var samsungEnabled by androidx.compose.runtime.remember {
-                        mutableStateOf(SamsungContinuityWatcher.isEnabled(this@MainActivity))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Samsung Continue Apps", fontWeight = FontWeight.Medium)
-                            Text("Intercept Samsung Notes / Internet via HandoffProvider", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = samsungEnabled, onCheckedChange = {
-                            samsungEnabled = it
-                            SamsungContinuityWatcher.setEnabled(this@MainActivity, it)
-                        })
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            val next = TaskbarShortcut.testCycleIcon(this@MainActivity)
-                            Toast.makeText(this@MainActivity, "Updated Taskbar icon → $next", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Text("Test Icon Swap")
-                        }
-                        OutlinedButton(onClick = {
-                            updateStatus = "Checking GitHub…"
-                            AppUpdater.checkForUpdate(this@MainActivity) { rel, err ->
-                                runOnUiThread {
-                                    availableUpdate = rel
-                                    updateStatus = when {
-                                        rel != null -> "Found ${rel.tag}"
-                                        err != null -> err
-                                        else -> "Up to date (v${AppUpdater.currentVersion(this@MainActivity)})"
+                if (selectedTab == 0) {
+                    // TAB 0: BRIDGE & SETTINGS
+                    item(key = "section-bridge") {
+                        Column(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()) {
+                            OneUiSectionLabel("Bridge")
+                            OneUiCardGroup {
+                                OneUiListRow(
+                                    title = "Handoff listener",
+                                    value = if (bridge.running) bridge.status else null,
+                                    summary = if (!bridge.running) {
+                                        when {
+                                            shizukuGranted -> "Shizuku ready (no root needed)"
+                                            shizukuAvailable -> "Shizuku detected — grant permission or use Root"
+                                            else -> "Uses Root when Shizuku is not running"
+                                        }
+                                    } else null,
+                                    leadingIcon = painterResource(R.drawable.oui_ic_category_connected_devices),
+                                    showDivider = true,
+                                    trailing = {
+                                        OneUiSwitch(
+                                            checked = bridge.running,
+                                            onCheckedChange = { on ->
+                                                if (on) HandoffBridgeService.start(this@MainActivity)
+                                                else HandoffBridgeService.stop(this@MainActivity)
+                                            },
+                                        )
+                                    },
+                                )
+                                if (shizukuAvailable && !shizukuGranted) {
+                                    OneUiListRow(
+                                        title = "Grant Shizuku permission",
+                                        summary = "Run without root via Shizuku",
+                                        leadingIcon = painterResource(R.drawable.oui_ic_category_connections),
+                                        showDivider = true,
+                                        onClick = { Shizuku.requestPermission(REQ_SHIZUKU) },
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    OneUiCapsuleButton("Pin to Taskbar", primary = true) {
+                                        TaskbarShortcut.pin(this@MainActivity)
                                     }
-                                    Toast.makeText(this@MainActivity, updateStatus, Toast.LENGTH_SHORT).show()
+                                    OneUiCapsuleButton("Test icon swap") {
+                                        val next = TaskbarShortcut.testCycleIcon(this@MainActivity)
+                                        Toast.makeText(this@MainActivity, "Taskbar icon → $next", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             }
-                        }) {
-                            Text("Check Updates")
                         }
                     }
 
+                    // Live Remote Tasks
                     if (bridge.tasks.isNotEmpty()) {
-                        HorizontalDivider()
-                        Text("Live Remote Tasks", style = MaterialTheme.typography.labelLarge)
-                        bridge.tasks.forEach { task ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                task.iconBitmap?.let { bmp ->
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = task.label,
-                                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(task.label, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "${task.deviceName} · ${if (task.handoffEnabled) "Handoff ready" else "No handoff"}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Button(onClick = {
-                                    if (task.source == TaskSource.SAMSUNG) {
-                                        HandoffBridgeService.launchSamsungHandoff(this@MainActivity, task)
-                                    } else {
-                                        if (task.packageName == packageName) finishAndRemoveTask()
-                                        HandoffBridgeService.requestHandoff(
-                                            this@MainActivity,
-                                            task.associationId,
-                                            task.taskId,
-                                            packageName = task.packageName,
-                                            delayMs = 600L,
+                        item(key = "section-tasks") {
+                            Column(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()) {
+                                OneUiSectionLabel("Active on nearby devices")
+                                OneUiCardGroup {
+                                    bridge.tasks.forEachIndexed { idx, task ->
+                                        OneUiListRow(
+                                            title = task.label,
+                                            summary = "${task.deviceName} · ${if (task.source == TaskSource.SAMSUNG) "Samsung Continuity" else "Android 17 Handoff"}",
+                                            leadingIcon = if (task.iconBitmap == null) painterResource(R.drawable.oui_list_ic_tablet) else null,
+                                            tintLeadingIcon = true,
+                                            showDivider = idx < bridge.tasks.lastIndex,
+                                            trailing = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    task.iconBitmap?.let { bmp ->
+                                                        Image(
+                                                            bitmap = bmp.asImageBitmap(),
+                                                            contentDescription = task.label,
+                                                            modifier = Modifier
+                                                                .size(32.dp)
+                                                                .clip(RoundedCornerShape(8.dp)),
+                                                        )
+                                                        Spacer(Modifier.width(10.dp))
+                                                    }
+                                                    OneUiCapsuleButton("Open", primary = true) {
+                                                        if (task.source == TaskSource.SAMSUNG) {
+                                                            HandoffBridgeService.launchSamsungHandoff(this@MainActivity, task)
+                                                        } else {
+                                                            if (task.packageName == packageName) finishAndRemoveTask()
+                                                            HandoffBridgeService.requestHandoff(
+                                                                this@MainActivity,
+                                                                task.associationId,
+                                                                task.taskId,
+                                                                packageName = task.packageName,
+                                                                delayMs = 600L,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            },
                                         )
                                     }
-                                }) {
-                                    Text("Open")
+                                }
+                            }
+                        }
+                    }
+
+                    // Appearance & Sources
+                    item(key = "section-appearance") {
+                        var badgeStyle by remember { mutableStateOf(TaskbarShortcut.getBadgeStyle(this@MainActivity)) }
+                        var phoneCorner by remember { mutableStateOf(TaskbarShortcut.isAppBadgeHidden(this@MainActivity)) }
+                        var samsungEnabled by remember { mutableStateOf(SamsungContinuityWatcher.isEnabled(this@MainActivity)) }
+
+                        Column(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()) {
+                            OneUiSectionLabel("Taskbar appearance & sources")
+                            OneUiCardGroup {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                                    Text("Top-right badge overlay", style = OneUi.type.listPrimary, color = c.onSurface)
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TaskbarShortcut.BadgeStyle.entries.forEach { style ->
+                                            OneUiChip(
+                                                text = style.title,
+                                                selected = badgeStyle == style,
+                                                onClick = {
+                                                    badgeStyle = style
+                                                    TaskbarShortcut.setBadgeStyle(this@MainActivity, style)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                OneUiListRow(
+                                    title = "Phone icon in corner badge",
+                                    summary = "Windows 11 blue phone badge in One UI's corner slot (re-pin once)",
+                                    leadingIcon = painterResource(R.drawable.oui_ic_category_display),
+                                    showDivider = true,
+                                    trailing = {
+                                        OneUiSwitch(checked = phoneCorner, onCheckedChange = {
+                                            phoneCorner = it
+                                            TaskbarShortcut.setAppBadgeHidden(this@MainActivity, it)
+                                        })
+                                    },
+                                )
+                                OneUiListRow(
+                                    title = "Samsung Continue apps",
+                                    summary = "Intercept Samsung Notes & Samsung Internet into the same slot",
+                                    leadingIcon = painterResource(R.drawable.oui_list_ic_tablet),
+                                    tintLeadingIcon = true,
+                                    showDivider = false,
+                                    trailing = {
+                                        OneUiSwitch(checked = samsungEnabled, onCheckedChange = {
+                                            samsungEnabled = it
+                                            SamsungContinuityWatcher.setEnabled(this@MainActivity, it)
+                                        })
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    // About & Updates
+                    item(key = "section-about") {
+                        Column(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()) {
+                            OneUiSectionLabel("About")
+                            OneUiCardGroup {
+                                OneUiListRow(
+                                    title = "Check for updates",
+                                    summary = updateStatus ?: "Version ${AppUpdater.currentVersion(this@MainActivity)} · GitHub Releases",
+                                    leadingIcon = painterResource(R.drawable.oui_ic_category_connections),
+                                    showDivider = false,
+                                    onClick = {
+                                        updateStatus = "Checking GitHub…"
+                                        AppUpdater.checkForUpdate(this@MainActivity) { rel, err ->
+                                            runOnUiThread {
+                                                availableUpdate = rel
+                                                updateStatus = when {
+                                                    rel != null -> "Found ${rel.tag}"
+                                                    err != null -> err
+                                                    else -> "Up to date (v${AppUpdater.currentVersion(this@MainActivity)})"
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // TAB 1: ANDROID 17 HANDOFF TEST PAD
+                    item(key = "section-testpad") {
+                        Column(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()) {
+                            OneUiSectionLabel("Android 17 Handoff Test Pad")
+                            OneUiCardGroup {
+                                OneUiListRow(
+                                    title = "Advertise Handoff",
+                                    summary = "Calls setHandoffEnabled(true) on this screen",
+                                    leadingIcon = painterResource(R.drawable.oui_ic_category_connected_devices),
+                                    showDivider = true,
+                                    trailing = {
+                                        OneUiSwitch(checked = handoffAdvertise, onCheckedChange = { applyHandoffFlag(it) })
+                                    },
+                                )
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    val tfColors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = c.accent,
+                                        unfocusedBorderColor = c.divider,
+                                        focusedTextColor = c.onSurface,
+                                        unfocusedTextColor = c.onSurface,
+                                        focusedLabelColor = c.accent,
+                                        unfocusedLabelColor = c.onSurfaceVariant,
+                                    )
+                                    OutlinedTextField(
+                                        value = noteText,
+                                        onValueChange = { noteText = it },
+                                        label = { Text("Note to hand off") },
+                                        shape = OneUiShapes.TileSmall,
+                                        colors = tfColors,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "Counter: $counter",
+                                            style = OneUi.type.listPrimary.copy(fontWeight = FontWeight.SemiBold),
+                                            color = c.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OneUiCapsuleButton("+1", primary = true) { counter++ }
+                                        OneUiCapsuleButton("Reset") {
+                                            counter = 0
+                                            receivedBanner = null
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = fallbackUrl,
+                                        onValueChange = { fallbackUrl = it },
+                                        label = { Text("Fallback URL (if app not installed on peer)") },
+                                        shape = OneUiShapes.TileSmall,
+                                        colors = tfColors,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
                             }
                         }
@@ -367,40 +527,37 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Card 2: Android 17 Handoff Test Pad (sender & receiver)
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("2. Handoff Test Pad (Android 17 API)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Advertise Handoff", fontWeight = FontWeight.Medium)
-                            Text("Calls setHandoffEnabled(true) on this screen", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = handoffAdvertise, onCheckedChange = { applyHandoffFlag(it) })
-                    }
-                    OutlinedTextField(
-                        value = noteText,
-                        onValueChange = { noteText = it },
-                        label = { Text("Note to hand off") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Counter: $counter", style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { counter++ }) { Text("+1") }
-                        OutlinedButton(onClick = { counter = 0; receivedBanner = null }) { Text("Reset") }
-                    }
-                    OutlinedTextField(
-                        value = fallbackUrl,
-                        onValueChange = { fallbackUrl = it },
-                        label = { Text("Fallback URL (if app not installed on peer)") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            // One UI 9 Progressive Edge Veils (Top + Bottom)
+            OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
+            OneUiBottomEdgeVeil(hazeState, Modifier.align(Alignment.BottomCenter))
+
+            // Collapsed Compact Title in top bar once hero collapses
+            val compactAlpha = ((collapse - 0.65f) / 0.35f).coerceIn(0f, 1f)
+            if (compactAlpha > 0f) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .height(OneUiDimens.ToolbarHeight)
+                        .padding(horizontal = 20.dp)
+                        .graphicsLayer { alpha = compactAlpha },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text("Taskbar Handoff", style = OneUi.type.toolbarTitle, color = c.onSurface)
                 }
             }
+
+            // One UI 9 Floating Glass Bottom Capsule Nav
+            OneUiFloatingTabPill(
+                tabs = listOf("Bridge", "Test Pad"),
+                selectedIndex = selectedTab,
+                hazeState = hazeState,
+                onSelect = { selectedTab = it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = OneUiDimens.BottomNavOffset),
+            )
         }
     }
 
