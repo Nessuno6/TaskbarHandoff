@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -83,6 +85,8 @@ class MainActivity : ComponentActivity() {
     private var receivedBanner by mutableStateOf<String?>(null)
     private var shizukuAvailable by mutableStateOf(false)
     private var shizukuGranted by mutableStateOf(false)
+    private var batteryUnrestricted by mutableStateOf(false)
+    private var batteryPromptedThisSession = false
     private var availableUpdate by mutableStateOf<ReleaseInfo?>(null)
     private var updateStatus by mutableStateOf<String?>(null)
     private var selectedTab by mutableIntStateOf(0)
@@ -102,10 +106,15 @@ class MainActivity : ComponentActivity() {
         activeInstance = java.lang.ref.WeakReference(this)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         refreshShizukuState()
+        refreshBatteryState()
         applyIncomingHandoff(intent)
         applyHandoffFlag(handoffAdvertise)
         AppUpdater.checkForUpdate(this) { release, _ ->
             runOnUiThread { availableUpdate = release }
+        }
+        if (!batteryUnrestricted && receivedBanner == null && !batteryPromptedThisSession) {
+            batteryPromptedThisSession = true
+            requestBatteryUnrestricted()
         }
 
         setContent {
@@ -123,6 +132,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshShizukuState()
+        refreshBatteryState()
+    }
+
+    private fun refreshBatteryState() {
+        batteryUnrestricted = runCatching {
+            getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+        }.getOrDefault(false)
+    }
+
+    private fun requestBatteryUnrestricted() {
+        val uri = Uri.parse("package:$packageName")
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, uri)
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+        runCatching { startActivity(direct) }
+            .onFailure { runCatching { startActivity(fallback) } }
     }
 
     private fun refreshShizukuState() {
@@ -299,8 +323,12 @@ class MainActivity : ComponentActivity() {
                                         OneUiSwitch(
                                             checked = bridge.running,
                                             onCheckedChange = { on ->
-                                                if (on) HandoffBridgeService.start(this@MainActivity)
-                                                else HandoffBridgeService.stop(this@MainActivity)
+                                                if (on) {
+                                                    HandoffBridgeService.start(this@MainActivity)
+                                                    if (!batteryUnrestricted) requestBatteryUnrestricted()
+                                                } else {
+                                                    HandoffBridgeService.stop(this@MainActivity)
+                                                }
                                             },
                                         )
                                     },
@@ -314,6 +342,21 @@ class MainActivity : ComponentActivity() {
                                         onClick = { Shizuku.requestPermission(REQ_SHIZUKU) },
                                     )
                                 }
+                                OneUiListRow(
+                                    title = if (batteryUnrestricted) "Battery usage" else "Unrestricted battery",
+                                    value = if (batteryUnrestricted) "Unrestricted" else null,
+                                    summary = if (!batteryUnrestricted) "Prevent One UI from stopping the Handoff listener" else null,
+                                    leadingIcon = painterResource(R.drawable.oui_ic_category_battery_performance),
+                                    showDivider = true,
+                                    onClick = if (!batteryUnrestricted) ({ requestBatteryUnrestricted() }) else null,
+                                    trailing = if (!batteryUnrestricted) {
+                                        {
+                                            OneUiCapsuleButton("Allow", primary = true) {
+                                                requestBatteryUnrestricted()
+                                            }
+                                        }
+                                    } else null,
+                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
