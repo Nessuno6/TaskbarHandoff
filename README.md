@@ -1,8 +1,8 @@
-# Taskbar Handoff
+﻿# Taskbar Handoff
 
 Live **Android 17 Task Handoff** shortcut for the **Samsung One UI Taskbar** (plus a built-in Android 17 Handoff Test Pad).
 
-One UI Home's Taskbar currently only surfaces Samsung Continuity (*Continue apps on other devices*), not Android 17's cross-device `task_continuity` (`ITaskContinuityManager`) API. **Taskbar Handoff** bridges that gap by pinning a single dynamic shortcut to your tablet's Taskbar whose icon and label update live to match whichever Handoff-enabled app is active on your phone—and tapping it hands the task right across.
+One UI Home's Taskbar currently only surfaces Samsung Continuity (*Continue apps on other devices*), not Android 17's cross-device `task_continuity` (`ITaskContinuityManager`) API. **Taskbar Handoff** bridges that gap by pinning a single dynamic shortcut to your tablet's Taskbar whose icon and label update live to match whichever Handoff-enabled app is active on your phoneâ€”and tapping it hands the task right across.
 
 ## Features
 
@@ -27,7 +27,7 @@ One UI Home's Taskbar currently only surfaces Samsung Continuity (*Continue apps
 1. Install the APK on both your phone and tablet.
 2. On the tablet, open **Taskbar Handoff**, tap **Grant Shizuku** (or grant Root), tap **Start Listener**, and tap **Pin to Taskbar**.
 3. Drag the pinned shortcut onto your One UI Taskbar (dock).
-4. Open a Handoff-enabled app (such as **Taskbar Handoff** or **Gemini Math Lab**) on your phone—your tablet's Taskbar icon swaps to that app's icon and hands off on tap.
+4. Open a Handoff-enabled app (such as **Taskbar Handoff** or **Gemini Math Lab**) on your phoneâ€”your tablet's Taskbar icon swaps to that app's icon and hands off on tap.
 
 ## Building
 
@@ -37,11 +37,15 @@ One UI Home's Taskbar currently only surfaces Samsung Continuity (*Continue apps
 
 ## License
 
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details. You are free to use, modify, and redistribute it.
+This project is licensed under the **MIT License** â€” see [LICENSE](LICENSE) for details. You are free to use, modify, and redistribute it.
 
 ### Third-party notices
 
-- **One UI Icons** ([thatjoshguy67/oneui-icons](https://github.com/thatjoshguy67/oneui-icons)) — MIT License
-- **Shizuku API** ([RikkaApps/Shizuku-API](https://github.com/RikkaApps/Shizuku-API)) — MIT License
-- **Haze** ([chrisbanes/haze](https://github.com/chrisbanes/haze)) — Apache License 2.0
+- **One UI Icons** ([thatjoshguy67/oneui-icons](https://github.com/thatjoshguy67/oneui-icons)) â€” MIT License
+- **Shizuku API** ([RikkaApps/Shizuku-API](https://github.com/RikkaApps/Shizuku-API)) â€” MIT License
+- **Haze** ([chrisbanes/haze](https://github.com/chrisbanes/haze)) â€” Apache License 2.0
 
+## Contributors
+
+- **IlDea** ([@Nessuno6](https://github.com/Nessuno6))
+- **Antigravity** (AI coding assistant)
