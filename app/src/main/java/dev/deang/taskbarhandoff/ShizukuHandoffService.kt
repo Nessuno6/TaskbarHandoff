@@ -3,6 +3,8 @@ package dev.deang.taskbarhandoff
 import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.util.concurrent.Executors
 
 /**
@@ -13,6 +15,8 @@ class ShizukuHandoffService : Binder() {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var callback: IBinder? = null
     @Volatile private var client: TaskContinuityClient? = null
+    @Volatile private var samsungRunning = false
+    @Volatile private var samsungLogcatProc: Process? = null
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         when (code) {
@@ -25,6 +29,7 @@ class ShizukuHandoffService : Binder() {
                     val c = TaskContinuityClient(::emitLine)
                     client = c
                     c.start()
+                    startSamsungLogcat()
                 }
                 reply?.writeNoException()
                 return true
@@ -60,13 +65,14 @@ class ShizukuHandoffService : Binder() {
                 reply?.writeNoException()
                 return true
             }
-            TX_STOP, SHIZUKU_DESTROY_TX -> {
+            TX_STOP, SHIZUKU_DESTROY_TX, SHIZUKU_DESTROY_TX_V13 -> {
                 if (code == TX_STOP) data.enforceInterface(DESCRIPTOR)
                 worker.execute {
+                    stopSamsungLogcat()
                     client?.stop()
                     client = null
                     callback = null
-                    if (code == SHIZUKU_DESTROY_TX) {
+                    if (code == SHIZUKU_DESTROY_TX || code == SHIZUKU_DESTROY_TX_V13) {
                         System.exit(0)
                     }
                 }
@@ -75,6 +81,36 @@ class ShizukuHandoffService : Binder() {
             }
         }
         return super.onTransact(code, data, reply, flags)
+    }
+
+    private fun startSamsungLogcat() {
+        stopSamsungLogcat()
+        samsungRunning = true
+        Thread({
+            try {
+                val p = ProcessBuilder(
+                    "logcat", "-T", "1", "-v", "brief", "-s", "HoneySpace.RecentscreenViewModel:I",
+                ).redirectErrorStream(true).start()
+                samsungLogcatProc = p
+                val reader = BufferedReader(InputStreamReader(p.inputStream))
+                while (samsungRunning) {
+                    val line = reader.readLine() ?: break
+                    if (line.contains("HandOffData =")) {
+                        emitLine("SAMSUNG $line")
+                    }
+                }
+            } catch (_: Throwable) {
+                // Ignore when stopped or logcat unavailable
+            } finally {
+                samsungLogcatProc = null
+            }
+        }, "ShizukuSamsungLogcat").start()
+    }
+
+    private fun stopSamsungLogcat() {
+        samsungRunning = false
+        runCatching { samsungLogcatProc?.destroy() }
+        samsungLogcatProc = null
     }
 
     @Synchronized
@@ -102,5 +138,6 @@ class ShizukuHandoffService : Binder() {
         const val TX_SAMSUNG_LAUNCH = FIRST_CALL_TRANSACTION + 4
         const val CB_ON_LINE = FIRST_CALL_TRANSACTION
         private const val SHIZUKU_DESTROY_TX = 16777114
+        private const val SHIZUKU_DESTROY_TX_V13 = 16777115
     }
 }

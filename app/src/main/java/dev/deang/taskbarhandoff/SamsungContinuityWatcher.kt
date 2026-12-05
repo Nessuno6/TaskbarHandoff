@@ -57,7 +57,7 @@ class SamsungContinuityWatcher(
                     continue
                 }
                 if (!line.contains("HandOffData =")) continue
-                val task = parseLine(line)
+                val task = parseLine(context, line)
                 val key = task?.let { "${it.packageName}|${it.samsungClassName}|${it.deviceName}" }
                 if (key != lastKey) {
                     lastKey = key
@@ -72,42 +72,42 @@ class SamsungContinuityWatcher(
         }
     }
 
-    private fun parseLine(line: String): RemoteTaskInfo? {
-        if (line.contains("HandOffData = null")) return null
-        val cmp = Regex("""cmp=([^\s})]+)""").find(line)?.groupValues?.getOrNull(1) ?: return null
-        val slash = cmp.indexOf('/')
-        if (slash <= 0 || slash >= cmp.length - 1) return null
-        val pkg = cmp.substring(0, slash)
-        val rawCls = cmp.substring(slash + 1)
-        val cls = if (rawCls.startsWith(".")) "$pkg$rawCls" else rawCls
-        val label = Regex("""label=([^,)]+)""").find(line)?.groupValues?.getOrNull(1)?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: runCatching {
-                val ai = context.packageManager.getApplicationInfo(pkg, 0)
-                context.packageManager.getApplicationLabel(ai).toString()
-            }.getOrElse { pkg.substringAfterLast('.') }
-        val sender = Regex("""sender=([^,)]+)""").find(line)?.groupValues?.getOrNull(1)?.trim()
-            ?.takeIf { it.isNotBlank() } ?: "Samsung device"
-
-        return RemoteTaskInfo(
-            associationId = -1,
-            taskId = -1,
-            label = label,
-            packageName = pkg,
-            deviceName = sender,
-            handoffEnabled = true,
-            foreground = true,
-            lastUsedMs = SystemClock.elapsedRealtime(),
-            iconBase64 = null,
-            source = TaskSource.SAMSUNG,
-            samsungClassName = cls,
-            samsungHandoffByte = null,
-        )
-    }
-
     companion object {
         private const val PREFS = "taskbar_handoff_prefs"
         private const val KEY_SAMSUNG_ENABLED = "samsung_continuity_enabled"
+
+        fun parseLine(context: Context, line: String): RemoteTaskInfo? {
+            if (line.contains("HandOffData = null")) return null
+            val cmp = Regex("""cmp=([^\s})]+)""").find(line)?.groupValues?.getOrNull(1) ?: return null
+            val slash = cmp.indexOf('/')
+            if (slash <= 0 || slash >= cmp.length - 1) return null
+            val pkg = cmp.substring(0, slash)
+            val rawCls = cmp.substring(slash + 1)
+            val cls = if (rawCls.startsWith(".")) "$pkg$rawCls" else rawCls
+            val label = Regex("""label=([^,)]+)""").find(line)?.groupValues?.getOrNull(1)?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: runCatching {
+                    val ai = context.packageManager.getApplicationInfo(pkg, 0)
+                    context.packageManager.getApplicationLabel(ai).toString()
+                }.getOrElse { pkg.substringAfterLast('.') }
+            val sender = Regex("""sender=([^,)]+)""").find(line)?.groupValues?.getOrNull(1)?.trim()
+                ?.takeIf { it.isNotBlank() } ?: "Samsung device"
+
+            return RemoteTaskInfo(
+                associationId = -1,
+                taskId = -1,
+                label = label,
+                packageName = pkg,
+                deviceName = sender,
+                handoffEnabled = true,
+                foreground = true,
+                lastUsedMs = SystemClock.elapsedRealtime(),
+                iconBase64 = null,
+                source = TaskSource.SAMSUNG,
+                samsungClassName = cls,
+                samsungHandoffByte = null,
+            )
+        }
 
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

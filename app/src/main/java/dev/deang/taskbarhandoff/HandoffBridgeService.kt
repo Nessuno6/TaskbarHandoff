@@ -33,12 +33,29 @@ class HandoffBridgeService : Service() {
     @Volatile private var shizukuBinder: IBinder? = null
     @Volatile private var shizukuArgs: Shizuku.UserServiceArgs? = null
     @Volatile private var shizukuBound = false
+    @Volatile private var destroyed = false
     @Volatile private var backendLabel = ""
+
+    private val shizukuBinderListener = Shizuku.OnBinderReceivedListener {
+        if (!destroyed && shizukuBinder == null && !shizukuBound && proc == null) {
+            val granted = runCatching {
+                Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
+            if (granted) {
+                main.post {
+                    if (!destroyed && shizukuBinder == null && !shizukuBound && proc == null) {
+                        startShizuku()
+                    }
+                }
+            }
+        }
+    }
 
     @Volatile private var lastShortcutKey: String? = null
     @Volatile private var lastNonEmptyMs: Long = 0L
     @Volatile private var androidTasks: List<RemoteTaskInfo> = emptyList()
     @Volatile private var samsungTask: RemoteTaskInfo? = null
+    @Volatile private var lastSamsungKey: String? = null
     private var samsungWatcher: SamsungContinuityWatcher? = null
 
     private val shizukuCallback = object : Binder() {
@@ -55,21 +72,24 @@ class HandoffBridgeService : Service() {
 
     private val shizukuConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            if (destroyed || io.isShutdown) return
             shizukuBinder = service
             if (service == null) return
-            io.execute {
-                val data = Parcel.obtain()
-                val reply = Parcel.obtain()
-                try {
-                    data.writeInterfaceToken(ShizukuHandoffService.DESCRIPTOR)
-                    data.writeStrongBinder(shizukuCallback)
-                    service.transact(ShizukuHandoffService.TX_START, data, reply, 0)
-                    reply.readException()
-                } catch (t: Throwable) {
-                    handleLine("ERR Shizuku start failed: ${t.message}")
-                } finally {
-                    data.recycle()
-                    reply.recycle()
+            runCatching {
+                io.execute {
+                    val data = Parcel.obtain()
+                    val reply = Parcel.obtain()
+                    try {
+                        data.writeInterfaceToken(ShizukuHandoffService.DESCRIPTOR)
+                        data.writeStrongBinder(shizukuCallback)
+                        service.transact(ShizukuHandoffService.TX_START, data, reply, 0)
+                        reply.readException()
+                    } catch (t: Throwable) {
+                        handleLine("ERR Shizuku start failed: ${t.message}")
+                    } finally {
+                        data.recycle()
+                        reply.recycle()
+                    }
                 }
             }
         }
@@ -125,24 +145,20 @@ class HandoffBridgeService : Service() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener)
+    }
+
     override fun onDestroy() {
+        destroyed = true
+        Shizuku.removeBinderReceivedListener(shizukuBinderListener)
         stopBackend()
         io.shutdownNow()
         super.onDestroy()
     }
 
     private fun startBackend() {
-        if (samsungWatcher == null) {
-            samsungWatcher = SamsungContinuityWatcher(
-                context = this,
-                onTaskChanged = { task ->
-                    samsungTask = task
-                    publishCombinedTasks()
-                },
-            )
-        }
-        samsungWatcher?.start()
-
         val shizukuReady = runCatching {
             Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
@@ -150,6 +166,16 @@ class HandoffBridgeService : Service() {
         if (shizukuReady) {
             startShizuku()
         } else {
+            if (samsungWatcher == null) {
+                samsungWatcher = SamsungContinuityWatcher(
+                    context = this,
+                    onTaskChanged = { task ->
+                        samsungTask = task
+                        publishCombinedTasks()
+                    },
+                )
+            }
+            samsungWatcher?.start()
             startRootDaemon()
         }
     }
@@ -250,6 +276,24 @@ class HandoffBridgeService : Service() {
                 }
                 androidTasks = list
                 publishCombinedTasks()
+            }
+            line.startsWith("SAMSUNG ") -> {
+                if (!SamsungContinuityWatcher.isEnabled(this)) {
+                    if (lastSamsungKey != null) {
+                        lastSamsungKey = null
+                        samsungTask = null
+                        publishCombinedTasks()
+                    }
+                    return
+                }
+                val task = SamsungContinuityWatcher.parseLine(this, line.removePrefix("SAMSUNG "))
+                val key = task?.let { "${it.packageName}|${it.samsungClassName}|${it.deviceName}" }
+                if (key != lastSamsungKey) {
+                    lastSamsungKey = key
+                    android.util.Log.i("TaskbarHandoff", "Samsung Continuity (Shizuku) -> ${task?.label ?: "cleared"} (${task?.packageName})")
+                    samsungTask = task
+                    publishCombinedTasks()
+                }
             }
             line.startsWith("RESULT ") -> {
                 val parts = line.split(" ")
@@ -367,6 +411,7 @@ class HandoffBridgeService : Service() {
     private fun stopBackend() {
         samsungWatcher?.stop()
         samsungTask = null
+        lastSamsungKey = null
         androidTasks = emptyList()
 
         val sb = shizukuBinder
