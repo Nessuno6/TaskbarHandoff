@@ -37,7 +37,7 @@ One UI Home's Taskbar currently only surfaces Samsung Continuity (*Continue apps
 
 ## License
 
-This project is licensed under the **MIT License** â€” see [LICENSE](LICENSE) for details. You are free to use, modify, and redistribute it.
+This project is licensed under the **MIT + NO CLAUDE License (MITNC-1.0)** — see [LICENSE](LICENSE) for details.
 
 ### Third-party notices
 
